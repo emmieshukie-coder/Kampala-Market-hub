@@ -374,7 +374,7 @@ window.subscribeBuyer = function() {
   const email = prompt('Enter your email for receipt:');
   if (!email) return;
   const handler = PaystackPop.setup({
-    key: PAYSTACK_PUBLIC_KEY,
+       key: 'pk_test_76b40d187fa1d703bb3d69865e67197b041f8bce',
     email: email,
     amount: 200 * 100,
     currency: 'UGX',
@@ -392,7 +392,7 @@ window.subscribeSeller = function() {
   const email = prompt('Enter your email for receipt:');
   if (!email) return;
   const handler = PaystackPop.setup({
-    key: PAYSTACK_PUBLIC_KEY,
+       key: 'pk_test_76b40d187fa1d703bb3d69865e67197b041f8bce',
     email: email,
     amount: 10000 * 100,
     currency: 'UGX',
