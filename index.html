@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kampala Market Hub</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; }
+header { background: linear-gradient(135deg, #2e7d32 0%, #4caf50 100%); color: white; padding: 16px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0.1); }
+header h1 { font-size: 18px; font-weight: 600; }
+header p { font-size: 12px; opacity: 0.9; margin-top: 4px; }
+.nav-tabs { display: flex; background: white; border-bottom: 1px solid #e0e0e0; position: sticky; top: 64px; z-index: 99; }
+.nav-tab { flex: 1; padding: 12px; text-align: center; background: white; border: none; font-size: 14px; font-weight: 500; color: #666; cursor: pointer; border-bottom: 3px solid transparent; transition: all 0.2s; }
+.nav-tab.active { color: #2e7d32; border-bottom-color: #2e7d32; }
+.tab-content { display: none; padding: 16px; padding-bottom: 80px; }
+.tab-content.active { display: block; }
+.card { background: white; border-radius: 12px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+.product-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.product-card { background: white; border-radius: 12px; padding: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+.product-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.product-price { font-size: 16px; font-weight: 700; color: #2e7d32; margin-bottom: 4px; }
+.product-trend { font-size: 12px; display: flex; align-items: center; gap: 4px; }
+.trend-up { color: #d32f2f; }
+.trend-down { color: #388e3c; }
+.trend-stable { color: #757575; }
+.vendor-info { font-size: 12px; color: #666; margin-top: 8px; border-top: 1px solid #f0f0f0; padding-top: 8px; }
+.blurred-contact { filter: blur(4px); user-select: none; pointer-events: none; }
+.filter-section { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0; margin-bottom: 16px; scrollbar-width: none; }
+.filter-section::-webkit-scrollbar { display: none; }
+.filter-chip { padding: 8px 16px; background: white; border: 1px solid #e0e0e0; border-radius: 20px; font-size: 13px; white-space: nowrap; cursor: pointer; transition: all 0.2s; }
+.filter-chip.active { background: #2e7d32; color: white; border-color: #2e7d32; }
+.btn { width: 100%; padding: 14px; background: #2e7d32; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 12px; transition: all 0.2s; }
+.btn:active { transform: scale(0.98); }
+.btn:disabled { background: #ccc; cursor: not-allowed; }
+.locked-overlay { background: #fff3e0; border: 2px solid #ff9800; border-radius: 12px; padding: 24px; text-align: center; margin: 20px 0; }
+.locked-overlay h3 { color: #e65100; margin-bottom: 8px; font-size: 16px; }
+.locked-overlay p { color: #666; font-size: 14px; margin-bottom: 16px; }
+.loading { text-align: center; padding: 40px; color: #666; font-size: 14px; }
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; color: #333; }
+.form-group input,.form-group select,.form-group textarea { width: 100%; padding: 12px; border: 1px solid #e0e0e0; border-radius: 8px; font-size: 14px; font-family: inherit; }
+.market-section { margin-bottom: 24px; }
+.market-header { font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #2e7d32; border-bottom: 2px solid #e8f5e9; padding-bottom: 8px; }
+@media (min-width: 768px) {.product-grid { grid-template-columns: repeat(3, 1fr); }}
+</style>
+<script src="https://js.paystack.co/v1/inline.js"></script>
+</head>
+<body>
+<header>
+<h1>🇺🇬 Kampala Market Hub</h1>
+<p>Real-time prices across Africa & Europe</p>
+</header>
+
+<div class="nav-tabs">
+<button class="nav-tab active" onclick="switchTab('market')">Market</button>
+<button class="nav-tab" onclick="switchTab('buyers')">Buyers</button>
+<button class="nav-tab" onclick="switchTab('sell')">Sell</button>
+</div>
+
+<!-- MARKET TAB -->
+<div id="market" class="tab-content active">
+<div class="filter-section" id="countryFilters"></div>
+<div class="filter-section" id="marketFilters" style="display:none;"></div>
+<div id="marketContent"><div class="loading">Loading market data...</div></div>
+</div>
+
+<!-- BUYERS TAB -->
+<div id="buyers" class="tab-content">
+<div class="filter-section" id="buyerCountryFilters"></div>
+<div class="filter-section" id="buyerMarketFilters" style="display:none;"></div>
+<div id="buyersContent"><div class="loading">Loading products...</div></div>
+</div>
+
+<!-- SELL TAB -->
+<div id="sell" class="tab-content">
+<div id="sellContent"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+import { getFirestore, collection, onSnapshot, addDoc } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+
+// ===== FIREBASE CONFIG - YOUR CONFIG =====
+const firebaseConfig = {
+  apiKey: "AIzaSyAaxX4OuL4aeX9_pZOcZODdkNlmY8sVN2Y",
+  authDomain: "kampala-market-data.firebaseapp.com",
+  projectId: "kampala-market-data",
+  storageBucket: "kampala-market-data.firebasestorage.app",
+  messagingSenderId: "136719938325",
+  appId: "1:136719938325:web:0910c17b645ad0d1e0ef1c"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+// ===== PAYSTACK CONFIG - REPLACE WITH YOURS =====
+const PAYSTACK_PUBLIC_KEY = 'pk_test_xxxxxxxxxxxxxxxxxxxxxxxx';
+
+// ===== SAMPLE DATA - AFRICA + EUROPE =====
+const SAMPLE_DATA = [
+  {item: "Matooke (1 bunch)", price: "8000 UGX", trend: "up", change: "+5%", vendor: "Owino Market - Stall 23", country: "Uganda", market: "Owino Market", category: "Food", phone: "+256701234567", location: "Gate 2, Stall 23", description: "Fresh green matooke"},
+  {item: "Tilapia 1kg", price: "18000 KSH", trend: "up", change: "+7%", vendor: "Gikomba Market - Stall 45", country: "Kenya", market: "Gikomba Market", category: "Fish", phone: "+254701234567", location: "Fish Section, Stall 45", description: "Fresh lake tilapia"},
+  {item: "Yams 1kg", price: "3200 NGN", trend: "up", change: "+9%", vendor: "Mile 12 Market - Stall 56", country: "Nigeria", market: "Mile 12 Market", category: "Tubers", phone: "+234701234567", location: "Tuber Section, Stall 56", description: "Fresh white yams"},
+  {item: "Plantain 1 bunch", price: "1500 GHS", trend: "up", change: "+6%", vendor: "Makola Market - Stall 23", country: "Ghana", market: "Makola Market", category: "Fruits", phone: "+233201234567", location: "Fruit Section, Stall 23", description: "Ripe plantains"},
+  {item: "Cheddar Cheese 1kg", price: "8 GBP", trend: "stable", change: "0%", vendor: "Borough Market - Stall 23", country: "United Kingdom", market: "Borough Market", category: "Dairy", phone: "+447112345678", location: "Dairy Section, Stall 23", description: "Aged cheddar cheese"},
+  {item: "Camembert 250g", price: "5 EUR", trend: "stable", change: "0%", vendor: "Rungis Market - Stall 12", country: "France", market: "Rungis Market", category: "Dairy", phone: "+33612345678", location: "Cheese Section, Stall 12", description: "Authentic camembert"}
+];
+
+// ===== GLOBAL STATE =====
+let marketData = [];
+let userProducts = [];
+let currentCountry = 'all';
+let currentMarket = 'all';
+let currentBuyerCountry = 'all';
+let currentBuyerMarket = 'all';
+let hasSellerSubscription = localStorage.getItem('sellerPaid') === 'true';
+let hasBuyerSubscription = localStorage.getItem('buyerPaid') === 'true';
+
+// ===== AUTHENTICATION =====
+signInAnonymously(auth).catch((error) => console.error('Auth error:', error));
+
+// ===== FIRESTORE LISTENERS =====
+const marketPricesRef = collection(db, 'marketPrices');
+onSnapshot(marketPricesRef, (snapshot) => {
+  marketData = snapshot.docs.map(doc => ({ id: doc.id,...doc.data() }));
+  if (marketData.length === 0) marketData = SAMPLE_DATA;
+  renderMarket();
+  renderBuyers();
+});
+
+const userProductsRef = collection(db, 'userProducts');
+onSnapshot(userProductsRef, (snapshot) => {
+  userProducts = snapshot.docs.map(doc => ({ id: doc.id,...doc.data() }));
+  renderBuyers();
+});
+
+// ===== TAB SWITCHING =====
+window.switchTab = function(tabName) {
+  document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById(tabName).classList.add('active');
+  if (tabName === 'sell') renderSell();
+};
+
+// ===== MARKET TAB RENDER =====
+function renderMarket() {
+  const countries = ['all',...new Set(marketData.map(p => p.country).filter(Boolean))].sort();
+  document.getElementById('countryFilters').innerHTML = countries.map(c => 
+    `<div class="filter-chip ${currentCountry === c? 'active' : ''}" onclick="setCountry('${c}')">${c === 'all'? 'All Countries' : c}</div>`
+  ).join('');
+
+  if (currentCountry!== 'all') {
+    const markets = ['all',...new Set(marketData.filter(p => p.country === currentCountry).map(p => p.market).filter(Boolean))].sort();
+    document.getElementById('marketFilters').style.display = markets.length > 1? 'flex' : 'none';
+    document.getElementById('marketFilters').innerHTML = markets.map(m => 
+      `<div class="filter-chip ${currentMarket === m? 'active' : ''}" onclick="setMarket('${m}')">${m === 'all'? 'All Markets' : m}</div>`
+    ).join('');
+  } else {
+    document.getElementById('marketFilters').style.display = 'none';
+  }
+
+  let filtered = marketData;
+  if (currentCountry!== 'all') filtered = filtered.filter(p => p.country === currentCountry);
+  if (currentMarket!== 'all') filtered = filtered.filter(p => p.market === currentMarket);
+
+  const grouped = filtered.reduce((acc, product) => {
+    const market = product.market || 'General';
+    if (!acc[market]) acc[market] = [];
+    acc[market].push(product);
+    return acc;
+  }, {});
+
+  let html = '';
+  for (const [market, products] of Object.entries(grouped)) {
+    html += `<div class="market-section">
+      <div class="market-header">📍 ${market}</div>
+      <div class="product-grid">
+        ${products.map(p => `
+          <div class="product-card">
+            <div class="product-name">${p.item}</div>
+            <div class="product-price">${p.price}</div>
+            <div class="product-trend trend-${p.trend}">
+              ${p.trend === 'up'? '▲' : p.trend === 'down'? '▼' : '●'} ${p.change}
+            </div>
+            <div class="vendor-info">
+              <div><strong>Vendor:</strong> ${p.vendor}</div>
+              <div class="${hasBuyerSubscription? '' : 'blurred-contact'}">
+                <strong>Contact:</strong> ${p.phone}
+              </div>
+              <div><strong>Location:</strong> ${p.location || 'N/A'}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>`;
+  }
+
+  if (!hasBuyerSubscription && filtered.length > 0) {
+    html += `<div class="locked-overlay">
+      <h3>🔒 Unlock Vendor Contacts</h3>
+      <p>Pay 200 UGX to view all vendor phone numbers and locations</p>
+      <button class="btn" onclick="subscribeBuyer()">Subscribe Now - 200 UGX</button>
+    </div>`;
+  }
+
+  document.getElementById('marketContent').innerHTML = html || '<div class="loading">No products found</div>';
+}
+
+window.setCountry = function(country) { currentCountry = country; currentMarket = 'all'; renderMarket(); };
+window.setMarket = function(market) { currentMarket = market; renderMarket(); };
+
+// ===== BUYERS TAB RENDER =====
+function renderBuyers() {
+  const allProducts = [...marketData,...userProducts];
+  const countries = ['all',...new Set(allProducts.map(p => p.country).filter(Boolean))].sort();
+  
+  document.getElementById('buyerCountryFilters').innerHTML = countries.map(c => 
+    `<div class="filter-chip ${currentBuyerCountry === c? 'active' : ''}" onclick="setBuyerCountry('${c}')">${c === 'all'? 'All Countries' : c}</div>`
+  ).join('');
+
+  if (currentBuyerCountry!== 'all') {
+    const markets = ['all',...new Set(allProducts.filter(p => p.country === currentBuyerCountry).map(p => p.market).filter(Boolean))].sort();
+    document.getElementById('buyerMarketFilters').style.display = markets.length > 1? 'flex' : 'none';
+    document.getElementById('buyerMarketFilters').innerHTML = markets.map(m => 
+      `<div class="filter-chip ${currentBuyerMarket === m? 'active' : ''}" onclick="setBuyerMarket('${m}')">${m === 'all'? 'All Markets' : m}</div>`
+    ).join('');
+  } else {
+    document.getElementById('buyerMarketFilters').style.display = 'none';
+  }
+
+  let filtered = allProducts;
+  if (currentBuyerCountry!== 'all') filtered = filtered.filter(p => p.country === currentBuyerCountry);
+  if (currentBuyerMarket!== 'all') filtered = filtered.filter(p => p.market === currentBuyerMarket);
+
+  const grouped = filtered.reduce((acc, product) => {
+    const market = product.market || 'General';
+    if (!acc[market]) acc[market] = [];
+    acc[market].push(product);
+    return acc;
+  }, {});
+
+  let html = '';
+  for (const [market, products] of Object.entries(grouped)) {
+    html += `<div class="market-section">
+      <div class="market-header">📍 ${market}</div>
+      <div class="product-grid">
+        ${products.map(p => `
+          <div class="product-card">
+            <div class="product-name">${p.item}</div>
+            <div class="product-price">${p.price}</div>
+            <div class="product-trend trend-${p.trend}">
+              ${p.trend === 'up'? '▲' : p.trend === 'down'? '▼' : '●'} ${p.change}
+            </div>
+            <div class="vendor-info">
+              <div><strong>Vendor:</strong> ${p.vendor}</div>
+              <div><strong>Contact:</strong> ${p.phone}</div>
+              <div><strong>Location:</strong> ${p.location || 'N/A'}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>`;
+  }
+
+  document.getElementById('buyersContent').innerHTML = html || '<div class="loading">No products found</div>';
+}
+
+window.setBuyerCountry = function(country) { currentBuyerCountry = country; currentBuyerMarket = 'all'; renderBuyers(); };
+window.setBuyerMarket = function(market) { currentBuyerMarket = market; renderBuyers(); };
+
+// ===== SELL TAB RENDER =====
+function renderSell() {
+  if (!hasSellerSubscription) {
+    document.getElementById('sellContent').innerHTML = `
+      <div class="locked-overlay">
+        <h3>🔒 Seller Subscription Required</h3>
+        <p>Pay 10,000 UGX to start selling your products on the platform</p>
+        <button class="btn" onclick="subscribeSeller()">Subscribe Now - 10,000 UGX</button>
+      </div>`;
+    return;
+  }
+
+  document.getElementById('sellContent').innerHTML = `
+    <div class="card">
+      <h3 style="margin-bottom: 16px;">Add Your Product</h3>
+      <div class="form-group">
+        <label>Product Name *</label>
+        <input type="text" id="productName" placeholder="e.g. Fresh Tomatoes 1kg">
+      </div>
+      <div class="form-group">
+        <label>Price *</label>
+        <input type="text" id="productPrice" placeholder="e.g. 5000 UGX">
+      </div>
+      <div class="form-group">
+        <label>Category *</label>
+        <select id="productCategory">
+          <option value="">Select Category</option>
+          <option value="Food">Food</option>
+          <option value="Grains">Grains</option>
+          <option value="Vegetables">Vegetables</option>
+          <option value="Fruits">Fruits</option>
+          <option value="Meat">Meat</option>
+          <option value="Dairy">Dairy</option>
+          <option value="Beverage">Beverage</option>
+          <option value="Tubers">Tubers</option>
+          <option value="Oil">Oil</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Country *</label>
+        <select id="productCountry">
+          <option value="">Select Country</option>
+          <option value="Uganda">Uganda</option>
+          <option value="Kenya">Kenya</option>
+          <option value="Nigeria">Nigeria</option>
+          <option value="Ghana">Ghana</option>
+          <option value="United Kingdom">United Kingdom</option>
+          <option value="France">France</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Market *</label>
+        <input type="text" id="productMarket" placeholder="e.g. Owino Market">
+      </div>
+      <div class="form-group">
+        <label>Your Phone *</label>
+        <input type="tel" id="productPhone" placeholder="e.g. +256700123456">
+      </div>
+      <div class="form-group">
+        <label>Location/Stall</label>
+        <input type="text" id="productLocation" placeholder="e.g. Stall 23, Gate 2">
+      </div>
+      <button class="btn" onclick="addProduct()">Add Product</button>
+    </div>`;
+}
+
+// ===== PRODUCT ADDITION =====
+window.addProduct = async function() {
+  const product = {
+    item: document.getElementById('productName').value.trim(),
+    price: document.getElementById('productPrice').value.trim(),
+    category: document.getElementById('productCategory').value,
+    country: document.getElementById('productCountry').value,
+    market: document.getElementById('productMarket').value.trim(),
+    phone: document.getElementById('productPhone').value.trim(),
+    location: document.getElementById('productLocation').value.trim(),
+    trend: 'stable',
+    change: '0%',
+    vendor: document.getElementById('productMarket').value.trim() + ' - Seller',
+    sellerId: auth.currentUser?.uid || 'anonymous',
+    timestamp: new Date()
+  };
+
+  if (!product.item ||!product.price ||!product.category ||!product.country ||!product.market ||!product.phone) {
+    alert('Please fill all required fields marked with *');
+    return;
+  }
+
+  try {
+    await addDoc(collection(db, 'userProducts'), product);
+    alert('Product added successfully!');
+    renderSell();
+  } catch (error) {
+    alert('Failed to add product. Please try again.');
+  }
+};
+
+// ===== PAYSTACK SUBSCRIPTIONS =====
+window.subscribeBuyer = function() {
+  const email = prompt('Enter your email for receipt:');
+  if (!email) return;
+  const handler = PaystackPop.setup({
+    key: PAYSTACK_PUBLIC_KEY,
+    email: email,
+    amount: 200 * 100,
+    currency: 'UGX',
+    callback: function(response) {
+      hasBuyerSubscription = true;
+      localStorage.setItem('buyerPaid', 'true');
+      alert('Subscription successful! Vendor contacts unlocked.');
+      renderMarket();
+    }
+  });
+  handler.openIframe();
+};
+
+window.subscribeSeller = function() {
+  const email = prompt('Enter your email for receipt:');
+  if (!email) return;
+  const handler = PaystackPop.setup({
+    key: PAYSTACK_PUBLIC_KEY,
+    email: email,
+    amount: 10000 * 100,
+    currency: 'UGX',
+    callback: function(response) {
+      hasSellerSubscription = true;
+      localStorage.setItem('sellerPaid', 'true');
+      alert('Seller subscription successful! You can now add products.');
+      renderSell();
+    }
+  });
+  handler.openIframe();
+};
+
+// ===== INITIAL RENDER =====
+renderMarket();
+renderBuyers();
+</script>
+</body>
+</html>
